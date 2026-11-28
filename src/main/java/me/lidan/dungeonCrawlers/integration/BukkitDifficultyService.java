@@ -13,6 +13,7 @@ import me.lidan.dungeonCrawlers.core.lifecycle.PlayerLifecycleService;
 import me.lidan.dungeonCrawlers.core.run.RunPreparationService;
 import me.lidan.dungeonCrawlers.core.random.NamedRandomFactory;
 import me.lidan.dungeonCrawlers.core.difficulty.Difficulty;
+import me.lidan.dungeonCrawlers.events.DungeonEnemyKilledEvent;
 import me.lidan.dungeonCrawlers.core.template.TemplateModels.Point;
 import me.lidan.dungeonCrawlers.integration.addon.RunicPetAdapter;
 import org.bukkit.Color;
@@ -147,8 +148,8 @@ public final class BukkitDifficultyService implements Listener, AutoCloseable {
     public void death(EntityDeathEvent event) {
         Enemy enemy = enemies.remove(event.getEntity().getUniqueId());
         glow.removeEntry(event.getEntity().getUniqueId().toString());
-        if (enemy == null || !enemy.runic()) return;
-        if (enemy.boss()) runicBossInstances.add(enemy.instance());
+        if (enemy == null) return;
+        if (enemy.runic() && enemy.boss()) runicBossInstances.add(enemy.instance());
         if (Byte.valueOf((byte) 1).equals(event.getEntity().getPersistentDataContainer().get(
                 new org.bukkit.NamespacedKey(plugin, "ringmaster_first_life"),
                 org.bukkit.persistence.PersistentDataType.BYTE))) return;
@@ -159,6 +160,9 @@ public final class BukkitDifficultyService implements Listener, AutoCloseable {
                 || killer == null || !run.participants().contains(killer.getUniqueId())) return;
         var participant = lifecycle.player(enemy.instance(), killer.getUniqueId()).orElse(null);
         if (participant == null || participant.state() != PlayerLifecycleService.PlayerState.ALIVE) return;
+        plugin.getServer().getPluginManager().callEvent(new DungeonEnemyKilledEvent(
+                killer, event.getEntity(), context.difficulty().tier(), enemy.boss()));
+        if (!enemy.runic()) return;
         if (enemy.boss() || new NamedRandomFactory(context.seed()).stream("runic-loot:" + event.getEntity().getUniqueId()).nextDouble()
                 < context.difficulty().fragmentChance(magicFind(enemy.instance(), killer.getUniqueId())))
             claims.grantLoot(event.getEntity().getUniqueId(), killer, "RUNIC_FRAGMENT", enemy.boss() ? 4 : 1);
