@@ -11,6 +11,7 @@ import me.lidan.dungeonCrawlers.core.claim.RewardClaimService;
 import me.lidan.dungeonCrawlers.core.generation.GenerationService;
 import me.lidan.dungeonCrawlers.core.lifecycle.PlayerLifecycleService;
 import me.lidan.dungeonCrawlers.core.run.RunPreparationService;
+import me.lidan.dungeonCrawlers.events.DungeonEnemyKilledEvent;
 import org.bukkit.Location;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.Mob;
@@ -168,6 +169,33 @@ class BukkitDifficultyServiceTest {
         track(enemy, true, true, instance);
         service.death(event);
         verifyNoInteractions(claims);
+    }
+
+    @Test void enemyKillEventCarriesDifficultyAndSkipsDebugRunsAndFakeDeaths() throws Exception {
+        var fired = new java.util.ArrayList<DungeonEnemyKilledEvent>();
+        MockBukkit.getMock().getPluginManager().registerEvents(new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler public void on(DungeonEnemyKilledEvent killed) { fired.add(killed); }
+        }, MockBukkit.createMockPlugin());
+        when(enemy.getKiller()).thenReturn(player);
+        var event = mock(EntityDeathEvent.class);
+        when(event.getEntity()).thenReturn(enemy);
+        service.death(event);
+        assertEquals(1, fired.size());
+        assertSame(player, fired.getFirst().getKiller());
+        assertSame(enemy, fired.getFirst().getEnemy());
+        assertEquals(Difficulty.HELLISH, fired.getFirst().getDifficulty());
+        assertFalse(fired.getFirst().isBoss());
+        verifyNoInteractions(claims);
+        service.death(event);
+        when(context.progressionEnabled()).thenReturn(false);
+        track(enemy, false, true, instance);
+        service.death(event);
+        when(context.progressionEnabled()).thenReturn(true);
+        when(enemy.getPersistentDataContainer().get(any(org.bukkit.NamespacedKey.class),
+                eq(org.bukkit.persistence.PersistentDataType.BYTE))).thenReturn((byte) 1);
+        track(enemy, false, true, instance);
+        service.death(event);
+        assertEquals(1, fired.size(), "untracked, debug-run and fake deaths must not fire");
     }
 
     @Test void ringmasterFakeDeathRetainsRunicStatusButGivesNoFragments() throws Exception {
